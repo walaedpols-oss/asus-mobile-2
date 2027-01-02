@@ -30,7 +30,7 @@ begin
   foreach r in array array['asas_api','asas_worker','asas_panel','asas_confirm','asas_owner_panel','asas_owner_confirm','asas_migrator'] loop
     execute format('grant connect on database %I to %I', d, r);
   end loop;
-  foreach s in array array['core','auth','ledger','treasury','guarantee','audit','sync','jobs','api','panel'] loop
+  foreach s in array array['core','auth','ledger','treasury','guarantee','audit','sync','jobs','api','panel','confirm','worker'] loop
     execute format('create schema if not exists %I authorization asas_ledger_owner', s);
     execute format('revoke all on schema %I from public', s);
   end loop;

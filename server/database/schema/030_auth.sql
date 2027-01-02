@@ -12,7 +12,7 @@ create table auth.devices (
   platform       text not null default 'android',
   app_version    integer not null default 1,
   push_token     text,
-  status         text not null default 'active' check (status in ('active','removed')),
+  status         text not null default 'active' check (status in ('active','suspended','removed')),   -- suspended: أوقفته استعادة جارية، ويستطيع إلغاءها فقط
   low_limit_until timestamptz,                 -- يبدأ الجهاز الجديد بحد أقل
   created_at     timestamptz not null default now(),
   last_seen_at   timestamptz not null default now(),
@@ -64,7 +64,7 @@ create index pin_proofs_open on auth.pin_proofs (session_id, purpose, document_i
 -- رموز الرسائل والبريد: بصمات بمفتاح خارج القاعدة، بعشر دقائق وخمس محاولات ومرة واحدة
 create table auth.otp_codes (
   id          bigint generated always as identity primary key,
-  purpose     text not null check (purpose in ('register','change_phone','recover','device_request')),
+  purpose     text not null check (purpose in ('register','change_phone','recover','request_code')),
   subject_id  bigint not null,
   target      text not null,
   digest      bytea not null check (length(digest) = 32),
@@ -86,21 +86,52 @@ create table auth.rate_buckets (
 );
 create index rate_buckets_expiry on auth.rate_buckets (expires_at);
 
--- استعادة حساب عميل أو وكيل: موظفان، وإشعار إلى الجهاز القديم، ثم مدة بلا تحويل (ق42)
+-- طلب من جوال ليس عليه حساب بعد: تسجيل عميل، أو تفعيل حساب أضافته الإدارة، أو جهاز إضافي، أو استعادة.
+-- الطلب ليس حساباً: بلا رقم ولا رصيد، وينتهي بعد 24 ساعة (م137، ت275)
+create table auth.onboarding_requests (
+  id             bigint generated always as identity primary key,
+  purpose        text not null check (purpose in ('customer','activation','device','recovery')),
+  token_hash     bytea not null unique check (length(token_hash) = 32),
+  account_id     bigint references core.accounts on delete restrict,
+  phone          text check (phone ~ '^7[0-9]{8}$'),
+  name           text,
+  district_id    bigint references core.districts on delete restrict,
+  invite_code    text references core.invites on delete restrict,
+  public_key     text not null,
+  device_name    text not null,
+  fingerprint    text not null,
+  app_version    integer not null,
+  phone_verified boolean not null default false,
+  approved_by    text,                         -- من أدخل رمز الطلب الظاهر على جوال العميل، قبل توفر مزوّد الرسائل
+  approver_account_id bigint references core.accounts on delete restrict,
+  status         text not null default 'open' check (status in ('open','verified','completed','expired','cancelled')),
+  expires_at     timestamptz not null default now() + interval '24 hours',
+  created_at     timestamptz not null default now(),
+  device_id      bigint references auth.devices on delete restrict
+);
+create index onboarding_requests_phone on auth.onboarding_requests (phone, status);
+create index onboarding_requests_device on auth.onboarding_requests (fingerprint, created_at);
+
+-- استعادة حساب عميل أو وكيل (ق42): بالرمز السري ورسالة، أو بموظفين. ثم مدة بلا تحويل ولا تغذية
 create table auth.recovery_cases (
   id             bigint generated always as identity primary key,
   account_id     bigint not null references core.accounts on delete restrict,
+  request_id     bigint not null unique references auth.onboarding_requests on delete restrict,
+  method         text not null check (method in ('pin','staff')),
+  has_document   boolean not null default false,      -- هل لدينا وثيقة هوية معتمدة له؟
+  phone_proved   boolean not null default false,      -- رمز وصل إلى رقمه المسجل
+  document_matches boolean,                           -- وثيقة باسمه المكتوب في الحساب
+  answers_ok     boolean,                             -- أجوبة صحيحة عن آخر عملياته
+  document_file_id bigint references core.files on delete restrict,
   new_phone      text check (new_phone ~ '^7[0-9]{8}$'),
-  device_public_key text not null,
-  device_name    text not null,
-  device_fingerprint text not null,
-  has_document   boolean not null,            -- هل لدينا وثيقة هوية محفوظة له؟
-  evidence       jsonb not null default '{}',
   status         text not null default 'open' check (status in ('open','approved','rejected','completed','cancelled')),
+  hold_until     timestamptz,
   note           text,
+  created_at     timestamptz not null default now(),
   decided_at     timestamptz,
-  created_at     timestamptz not null default now()
+  completed_at   timestamptz
 );
+create index recovery_cases_account on auth.recovery_cases (account_id, status);
 
 ------------------------------------------------------------------ الموظفون والأدوار والصلاحيات
 create table auth.permissions (
@@ -164,6 +195,7 @@ create table auth.staff_sessions (
   parent_id    bigint references auth.staff_sessions on delete restrict,
   token_hash   bytea not null unique check (length(token_hash) = 32),
   passkey_ok   boolean not null default false,
+  link_purpose text,                       -- جلسة بدأت من رابط لمرة واحدة: تسجل مفتاحاً ولا تدخل اللوحة
   ip           text, user_agent text,
   created_at   timestamptz not null default clock_timestamp(),
   last_used_at timestamptz not null default clock_timestamp(),
@@ -213,6 +245,7 @@ create table auth.staff_links (
   id          bigint generated always as identity primary key,
   staff_id    bigint not null references auth.staff on delete restrict,
   purpose     text not null check (purpose in ('setup','passkey','password')),
+  operation_id bigint not null,            -- العملية الحساسة التي أذنت بهذا الرابط
   token_hash  bytea not null unique check (length(token_hash) = 32),
   expires_at  timestamptz not null,
   used_at     timestamptz,
@@ -264,6 +297,9 @@ create table auth.sensitive_operations (
   reason          text,
   amount          bigint,
   currency        text,
+  recipient_kind  text,
+  recipient_no    text,
+  account_id      bigint references core.accounts on delete restrict,   -- الحساب المتأثر: لا يعتمده موظف يخصه
   digest          bytea not null check (length(digest) = 32),
   created_kind    text not null check (created_kind in ('staff','owner')),
   created_by      bigint not null,
@@ -304,6 +340,22 @@ create table auth.action_confirmations (
 );
 create index action_confirmations_op on auth.action_confirmations (operation_id);
 create index action_confirmations_staff on auth.action_confirmations (staff_id, created_at);
+
+-- من وافق على العملية فعلاً: كل تأكيد صحيح يُستهلك هنا مرة واحدة خلال دقيقتيه، ثم تنتظر العملية الشخص الثاني إن لزم
+create table auth.operation_approvals (
+  id              bigint generated always as identity primary key,
+  operation_id    bigint not null references auth.sensitive_operations on delete restrict,
+  person_kind     text not null check (person_kind in ('staff','owner')),
+  person_id       bigint not null,
+  passkey_id      bigint not null,
+  confirmation_id bigint not null,
+  suspicious      boolean not null default false,     -- المفتاح عليه تحقيق مفتوح: لا يكفي وحده
+  digest          bytea not null check (length(digest) = 32),
+  at              timestamptz not null default clock_timestamp(),
+  unique (operation_id, person_kind, person_id, passkey_id),
+  unique (person_kind, confirmation_id)
+);
+create trigger append_only before update or delete on auth.operation_approvals for each row execute function core.forbid_change();
 
 -- حد الموافقة المزدوجة لكل نوع وعملة: للعملية، ولمجموع اليوم. والغائب يعني شخصين لكل عملية (ق41)
 create table auth.approval_limits (

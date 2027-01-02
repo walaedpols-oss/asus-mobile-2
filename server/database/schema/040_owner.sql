@@ -37,6 +37,8 @@ create table owner.sessions (
   passkey_ok   boolean not null default false,
   used_totp    boolean not null default false,        -- دخول بتطبيق المصادقة: لا يكفي لأي عملية حساسة
   device_hash  bytea,
+  device_ok    boolean not null default false,         -- جهاز معروف، أو أُكّد برمز من البريد
+  link_purpose text,                                   -- setup | recovery: تسجل مفتاحاً ولا تدخل اللوحة
   ip           text, user_agent text,
   created_at   timestamptz not null default clock_timestamp(),
   last_used_at timestamptz not null default clock_timestamp(),

@@ -351,29 +351,22 @@ create function core.name_is_reserved(p_name text) returns boolean
                   where core.normalize_name(p_name) like '%' || core.normalize_name(r.pattern) || '%'
                     and length(core.normalize_name(r.pattern)) >= 3) $$;
 
------------------------------------------------------------------- التسجيل: الطلب ليس حساباً، وينتهي بعد 24 ساعة بلا رقم
+------------------------------------------------------------------ رمز دعوة الوكيل: يربط العمولة ولا يفتح حساباً
 create table core.invites (
   code        text primary key check (code ~ '^[A-HJ-NP-Z2-9]{8}$'),
   account_id  bigint not null references core.accounts on delete restrict,
   expires_at  timestamptz not null,
   created_at  timestamptz not null default now()
 );
-create table core.registration_requests (
-  id            bigint generated always as identity primary key,
-  purpose       text not null check (purpose in ('customer','activation')),
-  account_id    bigint references core.accounts on delete restrict,     -- عند تفعيل حساب أضافته الإدارة أو من فوقه
-  phone         text not null check (phone ~ '^7[0-9]{8}$'),
-  name          text,
-  district_id   bigint references core.districts on delete restrict,
-  invite_code   text references core.invites on delete restrict,
-  device_public_key text not null,
-  device_name   text not null,
-  device_fingerprint text not null,
-  phone_verified boolean not null default false,
-  approved_by   text,                                                   -- رمز الطلب الظاهر على جوال العميل، أدخله وكيل أو موظف
-  status        text not null default 'open' check (status in ('open','verified','completed','expired','cancelled')),
-  expires_at    timestamptz not null default now() + interval '24 hours',
-  created_at    timestamptz not null default now(),
-  completed_account_id bigint references core.accounts on delete restrict
+
+-- طلب التوقف عن استخدام الحساب: تراجعه الإدارة، ولا يكتمل قبل أن يصير كل ما له وعليه صفراً (ق68)
+create table core.closure_requests (
+  id          bigint generated always as identity primary key,
+  account_id  bigint not null references core.accounts on delete restrict,
+  reason      text,
+  status      text not null default 'open' check (status in ('open','withdrawn','completed','rejected')),
+  note        text,
+  created_at  timestamptz not null default clock_timestamp(),
+  closed_at   timestamptz
 );
-create index registration_requests_open on core.registration_requests (phone, status);
+create unique index closure_requests_open on core.closure_requests (account_id) where status = 'open';
