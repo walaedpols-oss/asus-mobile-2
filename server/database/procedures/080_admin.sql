@@ -208,6 +208,23 @@ begin
   on conflict (region_id, money_id) do update set note = excluded.note, is_active = excluded.is_active returning id into v;
   return v;
 end $$;
+-- حساب بنكي أو صندوق لنا. الغرض والعملة والنوع لا تتغير بعد الإنشاء، فلا يختلط مال الشركة بمال الضمانات
+create or replace function treasury.do_save_money_account(p_id bigint, p jsonb) returns bigint
+  language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
+declare v bigint;
+begin
+  perform auth.require_owner();
+  if p_id is null then
+    insert into treasury.money_accounts(kind, purpose, name, bank_name, account_number, holder_name, currency)
+    values (p->>'kind', p->>'purpose', btrim(p->>'name'), p->>'bank_name', p->>'account_number', p->>'holder_name', p->>'currency') returning id into v;
+  else
+    update treasury.money_accounts set name = coalesce(btrim(p->>'name'), name), bank_name = coalesce(p->>'bank_name', bank_name), account_number = coalesce(p->>'account_number', account_number),
+           holder_name = coalesce(p->>'holder_name', holder_name), is_active = coalesce((p->>'is_active')::boolean, is_active) where id = p_id returning id into v;
+    if v is null then perform core.fail('money_account_unknown'); end if;
+  end if;
+  return v;
+end $$;
+
 create or replace function panel.hide_deposit_account(p_id bigint) returns void
   language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
 begin perform auth.require_owner(); update core.deposit_accounts set is_active = false where id = p_id; end $$;

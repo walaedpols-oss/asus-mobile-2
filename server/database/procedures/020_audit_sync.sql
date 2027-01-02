@@ -2,7 +2,7 @@
 
 create or replace function audit.write(p_action text, p_entity text, p_entity_id text, p_old jsonb, p_new jsonb, p_reason text default null) returns bigint
   language plpgsql volatile security definer set search_path = pg_catalog, pg_temp as $$
-declare a auth.actor := auth.current_actor(); v_id bigint;
+declare a auth.actor := auth.audit_actor(); v_id bigint;
 begin
   insert into audit.audit_log(actor_kind, actor_id, session_id, device, source, action, entity, entity_id, old_values, new_values, reason, trace_id)
   values (coalesce(a.kind,'anonymous'), a.id, a.session_id, a.device_id::text, session_user, p_action, p_entity, p_entity_id, p_old, p_new,
@@ -16,7 +16,7 @@ end $$;
 create or replace function audit.track() returns trigger
   language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
-  a auth.actor := auth.current_actor();
+  a auth.actor := auth.audit_actor();
   secret text[] := string_to_array(coalesce(nullif(tg_argv[0], ''), ''), ',');
   idcol text := coalesce(nullif(tg_argv[1], ''), 'id');
   o jsonb; n jsonb; c text;
@@ -46,7 +46,7 @@ create or replace function audit.track_account() returns trigger
   language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare o jsonb := '{}'; n jsonb := '{}'; f text; v bigint; ov text; nv text; jo jsonb; jn jsonb := to_jsonb(new);
 begin
-  if (auth.current_actor()).kind is null then perform core.fail('not_authenticated', 'accounts'); end if;
+  if (auth.audit_actor()).kind is null then perform core.fail('not_authenticated', 'accounts'); end if;
   if tg_op = 'UPDATE' then jo := to_jsonb(old); end if;
   for f in select key from jsonb_each(jn) where key not in ('updated_at','last_operation_at') loop
     if tg_op = 'INSERT' or jo->f is distinct from jn->f then

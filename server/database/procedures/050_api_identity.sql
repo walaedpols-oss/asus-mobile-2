@@ -10,6 +10,7 @@ declare r auth.onboarding_requests;
 begin
   select * into r from auth.onboarding_requests where token_hash = auth.token_hash('request', p_token) for update;
   if r.id is null or r.status in ('expired','cancelled') or r.expires_at <= clock_timestamp() then perform core.fail('request_expired'); end if;
+  perform auth.act_as('request', r.id);
   return r;
 end $$;
 
@@ -554,6 +555,7 @@ begin
   select * into d from auth.devices where id = p_device and status = 'suspended' for update;
   select * into c from auth.recovery_cases where account_id = d.account_id and status = 'completed' and hold_until > clock_timestamp() order by id desc limit 1 for update;
   if c.id is null then perform core.fail('recovery_not_cancellable'); end if;
+  perform auth.act_as('device', d.id);
   select device_id into v_new from auth.onboarding_requests where id = c.request_id;
   perform auth.remove_device(v_new, 'recovery_cancelled');
   update auth.recovery_cases set status = 'cancelled' where id = c.id;

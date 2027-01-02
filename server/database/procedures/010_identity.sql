@@ -75,12 +75,23 @@ begin
   return r;
 end $$;
 
+-- صاحب العمل لسجل التدقيق وحده: صاحب الجلسة، أو من تحقق رمزه في هذه المعاملة قبل أن تكون له جلسة
+create or replace function auth.act_as(p_kind text, p_id bigint) returns void
+  language sql volatile security definer set search_path = pg_catalog, pg_temp as $$
+  insert into auth.acting(txid, kind, id) values (txid_current(), p_kind, p_id) on conflict (txid) do update set kind = excluded.kind, id = excluded.id $$;
+create or replace function auth.audit_actor() returns auth.actor
+  language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
+declare r auth.actor := auth.current_actor();
+begin
+  if r.kind is null then select kind, id, null::bigint, null::bigint into r from auth.acting where txid = txid_current_if_assigned(); end if;
+  return r;
+end $$;
 create or replace function auth.actor_label(p auth.actor) returns text
   language sql immutable set search_path = pg_catalog, pg_temp as $$
   select coalesce((p).kind || coalesce(':' || (p).id, ''), 'anonymous') $$;
 
 create or replace function auth.actor_text() returns text
-  language sql stable security definer set search_path = pg_catalog, pg_temp as $$ select auth.actor_label(auth.current_actor()) $$;
+  language sql stable security definer set search_path = pg_catalog, pg_temp as $$ select auth.actor_label(auth.audit_actor()) $$;
 
 -- صلاحية الموظف تُفحص هنا في كل إجراء، لا في الشاشة وحدها. وللمالك كل شيء
 create or replace function auth.staff_has(p_staff bigint, p_permission text) returns boolean

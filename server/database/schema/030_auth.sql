@@ -374,3 +374,12 @@ create table auth.staff_amount_limits (
   per_day      bigint not null check (per_day >= 0),
   primary key (staff_id, limit_group, currency)
 );
+
+------------------------------------------------------------------ من يعمل قبل اكتمال دخوله
+-- من يسجّل حسابه، أو يضع كلمة مروره من رابط، لا جلسة له بعد. فتكتب الدالة التي تحققت من رمزه اسمه هنا لهذه المعاملة وحدها،
+-- ليظهر في سجل التدقيق. لا يقرأ هذا الجدول أي فحص صلاحية، ولا يستطيع أي حساب تعمل به المنصة الكتابة فيه.
+create unlogged table auth.acting (
+  txid bigint primary key,
+  kind text not null check (kind in ('request','device','staff-link','owner-link')),
+  id   bigint not null
+);

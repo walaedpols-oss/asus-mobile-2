@@ -122,6 +122,9 @@ begin
     perform auth.require_owner();
     d := row(null, null, 'bank', p->>'account_number', p->>'holder_name', auth.ex('رقم الحساب', coalesce(p->>'account_number', (select account_number from treasury.money_accounts where id = (p->>'money_id')::bigint)), 'البنك', coalesce(p->>'bank_name', (select bank_name from treasury.money_accounts where id = (p->>'money_id')::bigint)),
       'المنطقة', (select name from core.regions where id = p_subject), 'المعروض الآن', (select string_agg(m.bank_name || ' ' || m.account_number, ', ' order by q.id) from core.deposit_accounts q join treasury.money_accounts m on m.id = q.money_id where q.region_id = p_subject and q.is_active), 'السبب', p_reason));
+  when p_action = 'MONEY.ACCOUNT' then
+    d := row(null, null, 'bank', p->>'account_number', p->>'holder_name', (select auth.ex('رقم الحساب', p->>'account_number', 'البنك', p->>'bank_name', 'الاسم', p->>'name', 'النوع', coalesce(p->>'kind', m.kind), 'الغرض', coalesce(p->>'purpose', m.purpose),
+      'العملة', coalesce(p->>'currency', m.currency), 'يعمل', coalesce(p->>'is_active', 'true'), 'الاسم والرقم الآن', m.name || ' ' || coalesce(m.account_number, ''), 'السبب', p_reason) from (select 1) one left join treasury.money_accounts m on m.id = p_subject));
   when p_action = 'MSG.TEMPLATE' then
     d.extras := auth.ex('الرسالة', p->>'code', 'العنوان الحالي', (select title from core.message_templates where code = p->>'code'), 'النص الحالي', (select body from core.message_templates where code = p->>'code'), 'العنوان الجديد', p->>'title', 'النص الجديد', p->>'body', 'السبب', p_reason);
   when p_action = 'NEWS.ALL' then
@@ -211,6 +214,7 @@ begin
   when 'ABILITY.SET' then perform core.do_set_ability(p);
   when 'DIST.REGION' then perform core.do_move_district(o.subject_id, (p->>'region_id')::bigint, (p->>'from')::timestamptz);
   when 'DEP.ACCOUNT' then r := jsonb_build_object('deposit_account_id', treasury.do_save_deposit_account(o.subject_id, p));
+  when 'MONEY.ACCOUNT' then r := jsonb_build_object('money_id', treasury.do_save_money_account(o.subject_id, p));
   when 'MSG.TEMPLATE' then update core.message_templates set title = p->>'title', body = p->>'body', updated_at = now() where code = p->>'code'; if not found then perform core.fail('template_missing'); end if;
   when 'NEWS.ALL' then r := jsonb_build_object('id', core.do_save_news((p->>'id')::bigint, p->>'title', p->>'body', null, '{}', (p->>'starts_at')::timestamptz, (p->>'ends_at')::timestamptz, true));
   when 'TERMS.PUBLISH' then update core.terms_versions set published_at = clock_timestamp() where id = o.subject_id and published_at is null; if not found then perform core.fail('document_not_found'); end if;

@@ -97,6 +97,7 @@ begin
   select * into s from owner.sessions where token_hash = owner.token_hash('owner-confirm', nullif(current_setting('asas.session_token', true), '')) and stage = 'confirm' and ended_at is null
      and last_used_at > clock_timestamp() - core.setting_interval('session.panel_idle') and created_at > clock_timestamp() - interval '12 hours';
   if s.id is null then perform core.fail('not_authenticated'); end if;
+  if not s.passkey_ok then perform auth.act_as('owner-link', 1); end if;
   return s;
 end $$;
 
@@ -441,6 +442,7 @@ create or replace function owner.c_not_me(p_token text) returns jsonb
 begin
   perform owner.c_guard();
   if not exists (select 1 from owner.recovery_requests where cancel_hash = owner.token_hash('cancel', p_token) and cancelled_at is null and completed_at is null) then return jsonb_build_object('ok', false, 'code', 'link_expired'); end if;
+  perform auth.act_as('owner-link', 1);
   perform owner.cancel_recovery('email_link');
   return jsonb_build_object('ok', true);
 end $$;

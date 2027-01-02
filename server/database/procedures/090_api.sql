@@ -289,6 +289,7 @@ begin
   delete from sync.catalog_events where seq < (select oldest_seq from sync.catalog_state where id = 1); get diagnostics d = row_count;
   delete from jobs.queue where done_at < clock_timestamp() - interval '30 days';
   perform auth.expire_recoveries();
+  delete from auth.acting;
   -- انتهاء وثيقة هوية يعيد الحساب إلى حدود المستوى الأول
   update core.accounts x set level = 1, name_verified = false where level = 2 and exists (select 1 from core.identity_documents i where i.account_id = x.id and i.status = 'approved' and i.expires_on < core.business_day())
      and not exists (select 1 from core.identity_documents i where i.account_id = x.id and i.status = 'approved' and (i.expires_on is null or i.expires_on >= core.business_day()));

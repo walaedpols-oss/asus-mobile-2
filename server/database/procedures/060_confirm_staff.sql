@@ -77,6 +77,7 @@ begin
    where x.token_hash = auth.token_hash('staff-confirm', auth.request_token()) and x.stage = 'confirm' and x.ended_at is null
      and x.last_used_at > clock_timestamp() - core.setting_interval('session.panel_idle') and x.created_at > clock_timestamp() - interval '12 hours';
   if s.id is null then perform core.fail('not_authenticated'); end if;
+  if not s.passkey_ok then perform auth.act_as('staff-link', s.staff_id); end if;
   return s;
 end $$;
 
@@ -95,6 +96,7 @@ declare l auth.staff_links;
 begin
   select * into l from auth.staff_links where token_hash = auth.token_hash('link', p_token) for update;
   if l.id is null or l.used_at is not null or l.expires_at <= clock_timestamp() then perform core.fail('link_expired'); end if;
+  perform auth.act_as('staff-link', l.staff_id);
   return l;
 end $$;
 
