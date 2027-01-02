@@ -40,6 +40,10 @@ begin
   execute 'revoke all on schema system from public';
 end $$;
 
+-- يحتاج مالكا الدوال إلى رؤية أنواع بعضهما عند إنشائها. وتُمنح الدوال نفسها بالاسم في ملفات المنح
+grant usage on schema core, auth, audit to asas_owner_identity;
+grant usage on schema owner to asas_ledger_owner;
+
 revoke all on schema public from public;
 
 -- لا تُمنح أي دالة تُنشأ لاحقاً إلى PUBLIC

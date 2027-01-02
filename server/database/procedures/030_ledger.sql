@@ -47,7 +47,6 @@ create or replace function ledger.balance(p_kind text, p_currency text, p_accoun
   select coalesce(sum(b.balance), 0)::bigint from ledger.ledger_accounts a join ledger.balances b on b.ledger_account_id = a.id
    where a.kind = p_kind and a.currency = p_currency and (p_account is null or a.account_id = p_account) $$;
 
-create type ledger.line_in as (ledger_account_id bigint, side char(1), amount bigint);
 create or replace function ledger.dr(p_account bigint, p_amount bigint) returns ledger.line_in
   language sql immutable set search_path = pg_catalog, pg_temp as $$ select row(p_account, 'D', p_amount)::ledger.line_in $$;
 create or replace function ledger.cr(p_account bigint, p_amount bigint) returns ledger.line_in

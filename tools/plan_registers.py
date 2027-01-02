@@ -8,7 +8,7 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLAN = (ROOT / 'docs/PROJECT-PLAN.md').read_text(encoding='utf-8').split('\n')
 # قرارات يقف عليها سلوك قابل للتشغيل والإيقاف. تبدأ كلها متوقفة حتى يعتمدها المالك
-FLAGS = {34, 47, 48, 61, 63, 66, 68, 69, 71, 73, 75, 76, 77, 80, 82, 83}
+FLAGS = {34, 47, 48, 49, 61, 63, 66, 68, 69, 71, 73, 75, 76, 77, 80, 82, 83}
 
 
 def clean(s):

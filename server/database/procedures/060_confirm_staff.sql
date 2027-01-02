@@ -9,11 +9,6 @@ create or replace function auth.encb(p bytea) returns bytea
   language sql immutable set search_path = pg_catalog, pg_temp as $$
   select case when p is null then '\xffffffff'::bytea else int4send(length(p)) || p end $$;
 
-create type auth.action_doc as (
-  amount bigint, currency text, rkind text, rno text, rname text,
-  extras jsonb        -- مصفوفة أزواج [العنوان، القيمة] بترتيب ثابت. تدخل القيم وحدها في البصمة
-);
-
 create or replace function auth.doc_digest(p_env text, p_action text, p_number text, d auth.action_doc) returns bytea
   language sql immutable set search_path = pg_catalog, pg_temp as $$
   select sha256(auth.enc('asas-doc-v1') || auth.enc(p_env) || auth.enc(p_action) || auth.enc(p_number) || auth.enc((d).amount::text) || auth.enc((d).currency)

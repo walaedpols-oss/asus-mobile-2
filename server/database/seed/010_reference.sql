@@ -101,9 +101,8 @@ with t(code, title, d, c) as (values
  (50,'تعويض أو شطب ذمة','error_loss','customer_available,receivable'),
  (51,'سداد ذمة','customer_commission,customer_available','receivable'),
  (52,'بيع بين منطقتين: التكلفة','cost_services,fx_settlement','fx_settlement,provider_balance'),
- (53,'تسوية الصرف','fx_settlement,fx_difference,provider_balance,bank,cash','bank,cash,fx_difference,fx_settlement')),
- i as (insert into ledger.journal_templates(code, title, debit, credit) select code, title, d, c from t on conflict do nothing)
-select 1;
+ (53,'تسوية الصرف','fx_settlement,fx_difference,provider_balance,bank,cash','bank,cash,fx_difference,fx_settlement'))
+insert into ledger.journal_templates(code, title, debit, credit) select code, title, d, c from t on conflict do nothing;
 insert into ledger.journal_rules(code, kind, side) select code, k, 'D' from ledger.journal_templates, unnest(string_to_array(debit, ',')) k on conflict do nothing;
 insert into ledger.journal_rules(code, kind, side) select code, k, 'C' from ledger.journal_templates, unnest(string_to_array(credit, ',')) k on conflict do nothing;
 

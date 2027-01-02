@@ -18,8 +18,6 @@ create or replace function auth.change_reason() returns text
   language sql stable set search_path = pg_catalog, pg_temp as $$
   select left(nullif(current_setting('asas.reason', true), ''), 1000) $$;
 
-create type auth.actor as (kind text, id bigint, session_id bigint, device_id bigint);
-
 create or replace function auth.current_customer() returns auth.actor
   language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
 declare t text := auth.request_token(); r auth.actor;
